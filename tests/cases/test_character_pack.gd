@@ -39,6 +39,41 @@ func test_every_bundled_pack_is_valid() -> void:
 		check(not pack.breaks().is_empty(), "%s has at least one break animation" % pack_id)
 
 
+func test_pack_list_reuses_loaded_packs_until_their_files_change() -> void:
+	var first: Array[Dictionary] = CharacterPack.list_packs()
+	var second: Array[Dictionary] = CharacterPack.list_packs()
+	eq(second.size(), first.size(), "same packs both times")
+	check(is_same(second[0], first[0]), "an unchanged pack is not loaded again")
+
+	var dir: String = "user://packs/test_listing"
+	DirAccess.make_dir_recursive_absolute(dir)
+	var manifest: Dictionary = _manifest()
+	manifest["id"] = "test_listing"
+	manifest["name"] = "Before"
+	var names: Callable = func() -> Array:
+		return CharacterPack.list_packs() \
+			.filter(func(entry: Dictionary) -> bool: return entry["id"] == "test_listing") \
+			.map(func(entry: Dictionary) -> String: return entry["name"])
+	var write_manifest: Callable = func() -> void:
+		FileAccess.open(dir + "/pack.json", FileAccess.WRITE).store_string(JSON.stringify(manifest))
+
+	DirAccess.copy_absolute("res://packs/pip/sheet.png", dir + "/sheet.png")
+	manifest["schema"] = 1
+	write_manifest.call()
+	eq(names.call(), [], "an invalid pack is not offered")
+	manifest["schema"] = CharacterPack.SCHEMA_VERSION
+	write_manifest.call()
+	eq(names.call(), ["Before"], "a pack fixed while running shows up")
+	manifest["name"] = "After"
+	write_manifest.call()
+	eq(names.call(), ["After"], "an edited manifest is picked up")
+
+	DirAccess.remove_absolute(dir + "/sheet.png")
+	DirAccess.remove_absolute(dir + "/pack.json")
+	DirAccess.remove_absolute(dir)
+	eq(names.call(), [], "a removed pack disappears")
+
+
 func test_corgi_desk_animations() -> void:
 	var pack: CharacterPack = CharacterPack.load_by_id("corgi_desk")
 	check(pack != null and pack.is_valid(), "corgi_desk loads")

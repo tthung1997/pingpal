@@ -44,6 +44,7 @@ func _ready() -> void:
 	_connect_hub()
 	_start_server()
 	_overlay.apply()
+	CharacterPack.list_packs()  # Load them now, so even the first right-click opens at once.
 	if PingConfig.preview.is_empty():
 		PingHub.notify("PingPal", "Hi! Listening on port %d" % _server.port(), Notice.Priority.LOW)
 	else:
@@ -318,17 +319,11 @@ func _open_menu() -> void:
 		{"id": &"history", "text": "History"},
 		{"id": &"clear", "text": "Clear everything"},
 	]
-	var discovered: Dictionary = CharacterPack.discover()
-	var pack_ids: Array = discovered.keys()
-	pack_ids.sort()
-	for candidate_id: Variant in pack_ids:
-		var candidate: CharacterPack = CharacterPack.load_dir(str(discovered[candidate_id]))
-		if not candidate.is_valid():
-			continue
-		var mark: String = "✓ " if candidate.id == _pack.id else "   "
+	for candidate: Dictionary in CharacterPack.list_packs():
+		var mark: String = "✓ " if candidate["id"] == _pack.id else "   "
 		items.append({
-			"id": StringName("pack:" + candidate.id),
-			"text": "%sCharacter: %s" % [mark, candidate.display_name],
+			"id": StringName("pack:" + str(candidate["id"])),
+			"text": "%sCharacter: %s" % [mark, candidate["name"]],
 		})
 	items.append_array([
 		{"id": &"screen", "text": "Move to next screen"},

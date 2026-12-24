@@ -42,6 +42,9 @@ var _used: Dictionary = {}
 var _rest_tops: Dictionary = {}
 var _sheet_image: Image = null
 
+## Pack directory -> {stamp, id, name} from its last load; `id` is empty for an invalid pack.
+static var _listing_cache: Dictionary = {}
+
 
 func is_valid() -> bool:
 	return errors.is_empty() and frames != null
@@ -111,6 +114,35 @@ static func discover() -> Dictionary:
 			if FileAccess.file_exists("%s/%s" % [path, MANIFEST_NAME]):
 				found[entry] = path
 	return found
+
+
+## The valid packs as [{id, name, ...}] in folder order, for menus. Loading a pack reads and scans
+## its whole sprite sheet, far too slow to repeat on every right-click, so each one is loaded once
+## and then only again after its files change.
+static func list_packs() -> Array[Dictionary]:
+	var found: Dictionary = discover()
+	var folders: Array = found.keys()
+	folders.sort()
+	var result: Array[Dictionary] = []
+	for folder: Variant in folders:
+		var dir: String = found[folder]
+		var stamp: String = _stamp(dir)
+		var entry: Dictionary = _listing_cache.get(dir, {})
+		if entry.get("stamp") != stamp:
+			var pack: CharacterPack = load_dir(dir)
+			entry = {"stamp": stamp, "id": pack.id if pack.is_valid() else "", "name": pack.display_name}
+			_listing_cache[dir] = entry
+		if not str(entry["id"]).is_empty():
+			result.append(entry)
+	return result
+
+
+## Changes whenever the manifest is edited or a file in the pack folder is added or rewritten.
+static func _stamp(dir: String) -> String:
+	var parts: PackedStringArray = PackedStringArray([FileAccess.get_file_as_string("%s/%s" % [dir, MANIFEST_NAME])])
+	for file: String in DirAccess.get_files_at(dir):
+		parts.append("%s:%d" % [file, FileAccess.get_modified_time("%s/%s" % [dir, file])])
+	return "\n".join(parts)
 
 
 ## Loads a pack by id from the pack folders, or null if it is missing or invalid.
